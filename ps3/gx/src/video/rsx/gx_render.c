@@ -3662,6 +3662,17 @@ after_blend:
         rsxSetDepthFunc(c, g_pixel_report == 3 ? GCM_ALWAYS : gx_compare_to_gcm(bp->zmode.func));
         rsxSetDepthTestEnable(c, bp->zmode.enable ? GCM_TRUE : GCM_FALSE);
         rsxSetDepthWriteEnable(c, bp->zmode.update_enable ? GCM_TRUE : GCM_FALSE);
+        /* What is laid over a surface already drawn has the same depth as it where
+         * they meet, and wins there only if both came out as the very same number.
+         * With Mario Kart's far plane 400,000 times as far away as its near one, a
+         * step of the depth buffer is three units at 8,000, and one step the wrong
+         * way let a black rim through the grass over it as flickering dots. A few
+         * steps towards the eye settle it. */
+        {
+            const int over = bp->blend.blend_enable && bp->zmode.enable && (bp->zmode.func & 7u) == 3u;
+            if (over) rsxSetPolygonOffset(c, 0.0f, -4.0f);
+            rsxSetPolygonOffsetFillEnable(c, over ? GCM_TRUE : GCM_FALSE);
+        }
     } else {
         rsxSetDepthTestEnable(c, GCM_FALSE);
         rsxSetZCullEnable(c, GCM_FALSE, GCM_FALSE);
