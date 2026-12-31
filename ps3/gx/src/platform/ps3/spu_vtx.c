@@ -505,6 +505,7 @@ void spu_vtx_join(void)
             LOG_WARN(LOG_CORE, "spu_vtx: JOIN TIMEOUT (head=%u done=%u) -- "
                      "SPU path disabled, PPU decode from here",
                      *ring_word(SPU_OFF_HEAD), *ring_word(SPU_OFF_DONE));
+            say_jobs();
             *ring_word(SPU_OFF_HEAD) = spu_done_min();
             s_done_cache = spu_done_min();
             __asm__ __volatile__("or 2,2,2" ::: "memory");   /* cctpm */
@@ -584,13 +585,18 @@ uint64_t spu_vtx_skin_store(const void *src, unsigned bytes, u32 gen)
         /* Jobs below DONE are finished; the slot is free once the newest
          * job that read it is. That was 64 snapshots ago, so this is
          * normally answered from the cache. */
-        while ((s32)(s_done_cache - s_skin_last[slot]) <= 0) {
+        /* But LAST is only the number of the next job, and a shape that turns
+         * out to be nothing for the SPUs never sends it. As long as no job has
+         * that number, there is nothing to wait for but those before it. */
+        const u32 need = s_skin_last[slot] == h ? h : s_skin_last[slot] + 1u;
+        while ((s32)(s_done_cache - need) < 0) {
             s_done_cache = spu_done_min();
             if (!spins) spu_wake();
             if (!wait_turn(&spins, &from)) {
                 g_spu_join_timeouts++;
                 s_on = 0;
                 LOG_WARN(LOG_CORE, "spu_vtx: SKIN STALL -- SPU path disabled");
+                say_jobs();
                 return 0;
             }
         }

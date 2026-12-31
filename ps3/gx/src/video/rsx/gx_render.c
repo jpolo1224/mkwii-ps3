@@ -4055,7 +4055,8 @@ static int ppu_decode_vertices(const GXState *g, unsigned vat, u32 addr,
             unsigned k;
             *posmtx_idx = 0xFFu;
             for (k = 0; k < GX_NUM_TEXCOORD; k++)
-                texmtx_idx[k] = a.tex_matrix_index[k] & 0x3Fu;
+                if (g->parser.cp.vcd_lo >> (1 + k) & 1u)    /* the others keep the register's */
+                    texmtx_idx[k] = a.tex_matrix_index[k] & 0x3Fu;
         }
 
         {
