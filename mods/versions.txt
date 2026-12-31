@@ -1,0 +1,2 @@
+||Mario Kart Wii|The original game|Mario Kart Wii|/sound/strm/o_Wi-Fi_waiting32.brstm||Wi-Fi Waiting Room
+pack1.self|pack1.txt|Retro Rewind|Version 6.14.3|Retro Rewind||https://cdn.update.rwfc.net/RetroRewind/zip/6.14.3-full.zip|
