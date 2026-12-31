@@ -25,6 +25,7 @@ inline bool find(const uint8_t* d, size_t n, int region, Part& p) {
 // for the pack, and when the game's module has been put in, where it runs the pack's list of functions. Both are the last
 // instruction of a function. Here two small programs stand there, in a gap of the game's first piece of code.
 struct Way { uint32_t in, to; }; constexpr Way ROOM{0x802417DCu, 0x80004940u}, START{0x8000A3B4u, 0x80004A00u}; constexpr uint32_t COMES = 0x80004B00u, WAY_IN_IS = 0x4E800020u;  // COMES: ours (pack_pul.cpp)
+constexpr uint32_t CALLERS = 0x80004C40u;  // the ways in for callers that are asked for (tools/lift/lift.cpp)
 constexpr uint32_t SYSTEM_HEAP = 0x8029FD00u + 0x24u;
 template <class Put> void starters(const Part& p, Put put) {
     const uint32_t a = BASE + p.first, b = BASE + p.last, n = p.code + p.bss;

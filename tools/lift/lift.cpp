@@ -99,6 +99,26 @@ bool Lift::load(const string& disc) {
                   if (ctr && (op == 15 || op == 32) && d == r) break;
                   if ((op == 15 || op == 32) && d == r) { if (op == 15 && own) { backs.insert(a); sites++; } break; } } }
           printf("%d ways back that it puts together itself\n", sites); return true; }; if (!waysBack(pul::BASE, text)) return false;
+        // And a function of its own asks which of its callers it was called from: it holds the return register against a place in the
+        // game's code (the skins that players take into a race are given out in one of four cases only). What is in there is ours. So
+        // each of its callers comes by way of a few instructions that say the game's place in r12, and that is what it looks at.
+        { std::map<u32, std::vector<u32>> from; for (int k = 0; k < im.codes; k++) for (u32 a = im.code[k].from; a < im.code[k].to; a += 4) { const u32 w = is(a); if ((w & 0xFC000003u) == 0x48000001u) from[a + (int32_t(w << 6) >> 6 & ~3)].push_back(a); }
+          for (u32 a = pul::BASE; a < text; a += 4) { const u32 w = is(a); if ((w & 0xFC000003u) == 0x48000001u) from[a + (int32_t(w << 6) >> 6 & ~3)].push_back(a); }
+          int asks = 0; u32 way = pul::CALLERS;
+          for (u32 a = pul::BASE; a < text; a += 4) { if ((is(a) & 0xFC1FFFFFu) != 0x7C0802A6u) continue; const u32 r = is(a) >> 21 & 31; if (r < 14) continue;  // one it keeps through calls
+              bool compared = false; u32 at = a + 4;
+              for (; at < a + 0x400 && at < text && is(at) != 0x4E800020u; at += 4) { const u32 w = is(at), op = w >> 26, d = w >> 21 & 31, x = w >> 16 & 31, y = w >> 11 & 31;
+                  if (op == 31 && ((w >> 1 & 0x3FF) == 32 || !(w >> 1 & 0x3FF)) && (x == r || y == r)) { compared = true; break; }
+                  if (((op == 14 || op == 15 || (op >= 32 && op < 36) || (op >= 40 && op < 44)) && d == r) || (op == 31 && (w >> 1 & 0x3FF) == 444 && x == r) || (op == 46 && d <= r)) break; }
+              if (!compared) continue;
+              u32 f = a; while (f > pul::BASE && a - f < 256 && !from.count(f)) f -= 4;
+              bool good = from.count(f); for (u32 b = f; b < a; b += 4) { const u32 w = is(b), op = w >> 26; good &= op != 16 && op != 18 && op != 19 && ((w >> 21 & 31) != 12 || op == 36 || op == 37) && ((w >> 16 & 31) != 12); }
+              if (!good) { fprintf(stderr, "%08x: it asks where it was called from, and its callers are not understood\n", a); return false; }
+              for (u32 c : from[f]) { const u32 to = c + 4, code[] = {0x3D800000u | to >> 16, 0x618C0000u | (to & 0xFFFF), 0x48000000u | ((f - way - 8) & 0x03FFFFFCu)};
+                  for (u32 v : code) { if (is(way)) { fprintf(stderr, "something is where the ways for callers go\n"); return false; } game::put32(&mem[way - game::MEM1], v); way += 4; }
+                  game::put32(&mem[c - game::MEM1], 0x48000001u | ((way - 12 - c) & 0x03FFFFFCu)); entries.insert(way - 12); }
+              game::put32(&mem[a - game::MEM1], 0x7D806378u | r << 16); asks++; printf("%08x asks at %08x which of its %zu callers it was\n", f, at, from[f].size()); }
+          if (asks != 1) printf("%d functions ask who called them\n", asks); }
         for (u32 a = text; a < pul::BASE + p.last; a += 4) entries.insert(game::be32(&mem[a - game::MEM1]));
         if (im.codes >= int(sizeof im.code / sizeof *im.code)) return false; im.code[im.codes++] = {pul::BASE, text}; im.bss[im.bsses++] = {pul::BASE + p.code, pul::BASE + p.code + p.bss};
         printf("the pack: %u bytes, %u of them functions, %u bytes of zeros, %u functions to run at the start; changes: %d to itself, %d to the game's code (%d to half an instruction), %d to its data, %d nowhere\n", p.code, p.first, p.bss, (p.last - p.first) / 4, own, code, halves, data, wrong);
