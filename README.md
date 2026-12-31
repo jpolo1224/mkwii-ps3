@@ -72,6 +72,7 @@ The port needs exactly version 6.14.3.
 | D-pad | Tricks and wheelies |
 | Start | Pause |
 | Select + Start | Settings |
+| L1 or R1 on the character screen | Another outfit (Retro Rewind) |
 
 To steer with the D-pad, set **Steer with** to **D-pad, swapped** in the settings.
 
