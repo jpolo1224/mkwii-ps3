@@ -23,7 +23,7 @@ uint32_t hw_blocks_lost();                // hw.cpp
 
 void dsp_status(); uint64_t kernel_idle(), dsp_frames(), dsp_ticks(), ps3_fed_ticks(), ps3_feeds();
 void ps3_free_memory(unsigned* system, unsigned* own);
-extern "C" unsigned gx_copies_kb(unsigned* count); extern "C" unsigned gx_copies_test_let_go(uint32_t age);
+extern "C" unsigned gx_copies_kb(unsigned* count); extern "C" unsigned gx_memory_test_fill(unsigned); extern "C" unsigned gx_copies_test_let_go(uint32_t age);
 extern "C" int g_pixel_report, g_job_record, g_kept_forget; extern "C" uint32_t g_narrow_pictures, g_narrow_changes; extern "C" volatile int rsx_hold_flips; extern "C" volatile uint32_t g_flips_lost; extern "C" uint64_t g_rsx_behind_ticks; extern "C" uint32_t g_rsx_behind_count, g_rsx_behind_long;
 extern "C" {
 void spu_vtx_health(uint32_t* left_out, uint32_t* first4, uint32_t* one_by_one, uint32_t* odd);
@@ -514,6 +514,8 @@ void housekeeping() {
         if (asks == 1 && t - looked > TICKS) { looked = t;
             // debug/letgo.txt: as long as it is there, copies of the screen not used for so many pictures are thrown away each second
             if (FILE* f = std::fopen(PS3_USRDIR "/debug/letgo.txt", "r")) { unsigned age = 0; if (std::fscanf(f, "%u", &age) == 1) if (const unsigned n = gx_copies_test_let_go(age)) ps3_log("[gx] %u copies of the screen thrown away, as asked\n", n); std::fclose(f); }
+            // debug/fill.txt: all of the graphics memory but so many KB is taken away, once
+            if (FILE* f = std::fopen(PS3_USRDIR "/debug/fill.txt", "r")) { unsigned keep = 0; const bool ok = std::fscanf(f, "%u", &keep) == 1; std::fclose(f); std::remove(PS3_USRDIR "/debug/fill.txt"); if (ok) { const unsigned n = gx_memory_test_fill(keep); ps3_log("[gx] %u KB of graphics memory taken away, as asked\n", n); } }
             // debug/trace.txt may hold the first shape to write down; debug/skip.txt holds the first and last + 1 of the shapes to leave out
             unsigned a = 0, b = 0; if (FILE* f = std::fopen("/dev_hdd0/game/" PS3_ID "/USRDIR/debug/skip.txt", "r")) { if (std::fscanf(f, "%u %u", &a, &b) != 2) a = b = 0; std::fclose(f); }
             g_draw_skip_min = a; g_draw_skip_max = b; if (b) g_draw_tools = 1;

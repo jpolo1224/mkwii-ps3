@@ -1205,6 +1205,18 @@ static unsigned efb_surf_let_go(u32 age)
 
 /* For trying it out: as if memory had run short. */
 unsigned gx_copies_test_let_go(u32 age) { return efb_surf_let_go(age); }
+/* And as if other things had taken all of it but so many KB: returns the KB taken, for good. */
+unsigned gx_memory_test_fill(unsigned keep_kb)
+{
+    unsigned kb, taken = 0;
+    void *keep = keep_kb ? rsxMemalign(64, keep_kb << 10) : NULL;
+    for (kb = 8192u; kb >= 64u; kb >>= 1)
+        while (rsxMemalign(64, kb << 10))
+            taken += kb;
+    if (keep)
+        rsxFree(keep);
+    return taken;
+}
 
 /* For the log: what the surfaces take, in KB. */
 unsigned gx_copies_kb(unsigned *count)
