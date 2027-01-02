@@ -154,8 +154,8 @@ int32_t more(uint32_t r, bool first, bool& later) {
     }
     SAY("request %u with lists: not here\n", unsigned(cmd)); return -E_INVAL;
 }
-uint64_t wiiNumber() {  // the number a console's messages go to, from its id (Dolphin: NWC24MakeUserID)
-    static const uint8_t one[16] = {4, 11, 7, 9, 15, 1, 13, 3, 12, 2, 6, 14, 8, 0, 10, 5}, two[8] = {1, 5, 0, 4, 2, 3, 6, 7}; const uint64_t was = uint64_t(1) << 50 | uint64_t(1) << 47 | uint64_t(0x0403AC68u) << 15; uint64_t m = was;
+uint64_t wiiNumber() {  // the number a console's messages go to, from its id (Dolphin: NWC24MakeUserID; its model is 7, unknown, as there: 2227537699606042)
+    static const uint8_t one[16] = {4, 11, 7, 9, 15, 1, 13, 3, 12, 2, 6, 14, 8, 0, 10, 5}, two[8] = {1, 5, 0, 4, 2, 3, 6, 7}; const uint64_t was = uint64_t(1) << 50 | uint64_t(7) << 47 | uint64_t(0x0403AC68u) << 15; uint64_t m = was;
     for (int i = 0; i <= 42; i++) if (m >> (52 - i) & 1) m ^= 0x635ull << (42 - i);
     m = (was | (m & 0xFFFFFFFFu)) ^ 0xB3B3B3B3B3B3ull; m = m >> 10 | (m & 0x3FF) << 43;
     for (int i = 0; i <= 5; i++) { const uint8_t b = uint8_t(m >> 8 * i); m = (m & ~(0xFFull << 8 * i)) | uint64_t(one[b >> 4] << 4 | one[b & 15]) << 8 * i; }
