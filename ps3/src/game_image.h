@@ -84,7 +84,7 @@ constexpr uint32_t CACHE[] = {0x801A1560u, 0x801BB040u};
 constexpr uint32_t ROOT = 0x80018960u;
 // Places that our code enters: the idle loop, and the handlers for interrupts and the clock
 constexpr uint32_t IDLE = 0x801A9CB4u, IDLE_DONE = 0x801A9CC0u, DISPATCH = 0x801A699Cu, DECREMENTER = 0x801A09DCu, RESCHEDULE = 0x801A9D90u;
-constexpr uint32_t INSIDE[] = {IDLE, IDLE_DONE, DISPATCH, DECREMENTER, RESCHEDULE};
+constexpr uint32_t INSIDE[] = {IDLE, IDLE_DONE, DISPATCH, DECREMENTER, RESCHEDULE, 0x8020FDA8u, 0x8020FDB0u /* pace.cpp */};
 
 // Loops that wait for an interrupt to change something, without a call to the system: each turn passes through our code
 // first (kernel.cpp: Waiting), where interrupts are taken. Found by tools-local/scan.py: they load, compare and go back

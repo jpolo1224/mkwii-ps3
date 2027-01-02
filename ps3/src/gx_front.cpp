@@ -4,6 +4,7 @@
 #include "game_image.h"
 #include "gx_front.h"
 #include "menu.h"
+#include "pace.h"
 #include "ps3_runtime.h"
 #include <atomic>
 #include <utility>
@@ -214,8 +215,8 @@ uint32_t s_skipBp[8] = {};  // the registers from 0x49 on, for a copy
 // as every picture makes the same ones, so nothing is left out until this has been so for a while. And it only helps
 // where the drawing is what takes long, not the game.
 struct { bool now; unsigned row, same; int64_t late; uint32_t copies, wereCopies, hash, wasHash[2]; uint64_t at, idle, flip, count; bool slow; } s_skip;
-constexpr bool SKIPS = false;  // not yet: how this game counts its pictures has to be known first
-unsigned s_slowerDrawing = 0, s_slowerGame = 0;
+// Only with three or four players, whose pictures last two refreshes (pace.cpp): there is time to gain, and no two in a row are left out.
+unsigned s_slowerDrawing = 0;
 void skipCopy(uint32_t w) {
     const uint32_t* const b = s_skipBp;  // where from, how large, where to
     for (const uint32_t v : {b[0x49 - 0x49], b[0x4A - 0x49], b[0x4B - 0x49], b[0x4D - 0x49], w}) s_skip.hash = (s_skip.hash ^ v) * 16777619u;
@@ -225,22 +226,23 @@ extern uint32_t s_picture;
 void skipPicture() {
     s_picture++;
     // for trying this out where everything is fast: the file holds how many milliseconds each picture shall take longer
-    // (tenths of them), and the second number how many more the game itself takes
+    // (tenths of them), and the second number how many more the game itself takes; only where a picture lasts two refreshes
     static bool asked = false;
     if (!asked) {
         asked = true;
         if (FILE* f = std::fopen("/dev_hdd0/game/" PS3_ID "/USRDIR/debug/slower.txt", "r")) {
             unsigned a = 0, b = 0; std::fscanf(f, "%u %u", &a, &b); std::fclose(f);
             if (a > 1000) a = 0; if (b > 1000) b = 0;
-            s_slowerDrawing = a; s_slowerGame = b; ps3_log("[gx] every picture takes %u tenths of a ms longer to draw and %u to make, as asked\n", a, b);
+            s_slowerDrawing = a; g_pace_slower = b; ps3_log("[gx] every picture takes %u tenths of a ms longer to draw and %u to make, as asked\n", a, b);
         }
     }
-    if (s_slowerDrawing && !s_skip.now) usleep(s_slowerDrawing * 100);
+    if (s_slowerDrawing && !s_skip.now && pace_fields() == 2) usleep(s_slowerDrawing * 100);
     const uint64_t t = ticks(); const double hz = rsx_display_hz();
-    const int64_t refresh = int64_t(79800000.0 / (hz > 0.0 ? hz : 59.94)), took = int64_t(t - s_skip.at);
+    const unsigned fields = pace_fields(); const bool skips = fields == 2 && pace_way() == 2;
+    const int64_t refresh = int64_t(79800000.0 / (hz > 0.0 ? hz : 59.94)) * (fields == 2 ? 2 : 1), took = int64_t(t - s_skip.at);
     if (!s_skip.now) {
         const int64_t busy = took - int64_t(s_idle - s_skip.idle) - int64_t(g_flip_wait_ticks - s_skip.flip);
-        s_skip.slow = busy > refresh * 9 / 10;
+        s_skip.slow = busy > refresh / 5;  // or too little is gained
     }
     s_skip.at = t; s_skip.idle = s_idle; s_skip.flip = g_flip_wait_ticks;
     s_skip.same = (s_skip.hash == s_skip.wasHash[0] || s_skip.hash == s_skip.wasHash[1]) && s_skip.copies == s_skip.wereCopies ? s_skip.same + 1 : 0;
@@ -250,7 +252,7 @@ void skipPicture() {
     if (s_skip.late > refresh * 2) s_skip.late = refresh * 2;
     if (s_skip.now) s_skip.count++;
     s_skip.row = s_skip.now ? s_skip.row + 1 : 0;
-    s_skip.now = SKIPS && s_skip.slow && s_skip.same >= 10 && (s_skip.row == 0 ? s_skip.late > refresh * 6 / 10 : s_skip.row == 1 && s_skip.late > refresh);
+    s_skip.now = skips && s_skip.slow && s_skip.same >= 10 && s_skip.row == 0 && s_skip.late > refresh * 6 / 10;
 }
 uint64_t s_gameJoin;
 void joinForGame() { const unsigned long long t = g_spu_join_ticks; spu_vtx_join(); s_gameJoin += g_spu_join_ticks - t; }
@@ -589,6 +591,9 @@ void housekeeping() {
     }
     dsp_status();
     { static uint64_t left; if (s_skip.count != left) ps3_log("[gx] %llu pictures left out to keep the game at its speed\n", (unsigned long long)(s_skip.count - left)); left = s_skip.count; }
+    {   static uint32_t was[2]; static uint64_t when; uint32_t v[2]; pace_counts(&v[0], &v[1]);
+        if (when) ps3_log("[pace] the game made %.1f steps a second, each for %u refreshes of the screen: %.0f%% of its speed; %u began late\n", double(v[0] - was[0]) * 79800000.0 / double(t - when), unsigned(pace_fields()), double(v[0] - was[0]) * double(pace_fields()) * 79800000.0 / double(t - when) / 0.5994, unsigned(v[1] - was[1]));
+        was[0] = v[0]; was[1] = v[1]; when = t; }
     if (const uint64_t from = s_read.load(), to = s_written.load(); from != to && frames == shown) {
         const uint8_t* const b = s_ring + from % RING; ps3_log("[gx] %u bytes of commands are waiting: %02x %02x %02x %02x %02x %02x %02x %02x\n", unsigned(to - from), b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]);
     }
