@@ -20,10 +20,9 @@ void lay() {
     std::vector<uint8_t> d = s_wfc; pul::settle(d.data(), s_what); memset(ram(pul::WFC_AT), 0, pul::WFC_MOST); memcpy(ram(pul::WFC_AT), d.data(), d.size()); ps3_fill_places(pul::WFC_AT, pul::WFC_AT + s_what.size); dirty_mark(pul::WFC_AT, pul::WFC_MOST);
 }
 std::vector<uint8_t> whole(const char* name) { std::vector<uint8_t> v; if (FILE* f = fopen(name, "rb")) { fseek(f, 0, SEEK_END); v.resize(size_t(ftell(f))); fseek(f, 0, SEEK_SET); if (fread(v.data(), 1, v.size(), f) != v.size()) v.clear(); fclose(f); } return v; }
-// Where the converted code is entered, memory holds where it went: that stays, whatever the pack writes there
 void change(int which) {
     const bool ok = pul::changes(s_part, pul::BASE, 0x8050BF60u, which, [](uint32_t a, int n, uint32_t v, bool) {
-        if (!inRam(a, uint32_t(n)) || ps3_is_place(a & ~3u)) return;
+        if (!inRam(a, uint32_t(n))) return;
         if (n == 4 && !(a & 3)) at(a) = v; else for (int k = 0; k < n; k++) at<uint8_t>(a + uint32_t(k)) = uint8_t(v >> 8 * (n - 1 - k));
     }, [](uint32_t a, int n) -> uint32_t { uint32_t v = 0; if (inRam(a, uint32_t(n))) for (int k = 0; k < n; k++) v = v << 8 | at<uint8_t>(a + uint32_t(k)); return v; });
     if (!ok) ps3_fatal("%s", "the pack's code is not understood");

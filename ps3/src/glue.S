@@ -682,6 +682,7 @@ FUNC ps3_call_game
     std r0, 0x1A0(r1)
     stw r1, HOST_SP(r13)
     clrldi r3, r3, 32
+    addis r3, r3, 0x200       // game::WHERE: where that function went
     lwz r0, 0(r3)
     mtctr r0
     mr r2, r4

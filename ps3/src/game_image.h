@@ -11,6 +11,7 @@
 #include <cstddef>
 
 namespace game {
+constexpr uint32_t WHERE = 0x02000000u, WHERE_SIZE = 9u << 20;  // so far behind an instruction of the game's code lies where it went in ours; that much memory
 constexpr uint32_t MEM1 = 0x80000000u, HOMES = 0x81800000u, IMAGE_END = 0x81800000u;  // everything the files fill lies in this range
 
 struct Range { uint32_t from, to; };

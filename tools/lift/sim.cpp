@@ -235,7 +235,7 @@ struct Run {
                 while (pch >= row && pch < end) {
                     u32 off = (pch - HB) / 4; if (off >= hostIns.size()) throw Bad{"left the code"}; u32 w = hostIns[off]; bool ownb = pch == end - 4;
                     // the look-up of a jump: the table's word
-                    if ((w & 0xFFE0FFFFu) == 0x80400000u && (w == 0x80420000u || (L.at(u32(h.r[w >> 16 & 31])) >= 0 && L.entries.count(u32(h.r[w >> 16 & 31]))))) { u32 t = u32(hmem(h.r[w >> 16 & 31])); int g2 = L.at(t); if (g2 < 0) throw Out(); h.r[2] = HB + L.ins[g2].host; pch += 4; continue; }
+                    if (const u64 from = h.r[w >> 16 & 31] + int16_t(w); (w & 0xFFE00000u) == 0x80400000u && ((from >= game::MEM1 + game::WHERE && from < game::MEM1 + game::WHERE + game::WHERE_SIZE) || (off && (hostIns[off - 1] & 0xFFE0FFFFu) == (0x3C400000u | game::WHERE >> 16)))) { u32 t = u32(from) - game::WHERE; int g2 = L.at(t); if (g2 < 0) throw Out(); h.r[2] = HB + L.ins[g2].host; pch += 4; continue; }
                     host(w); if (++guard > 60 + int(end - row) / 4) throw Bad{"loop"}; if (ownb) break;
                 }
                 // our link register holds our own addresses

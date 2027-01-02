@@ -75,9 +75,9 @@ bool ps3_map_memory() {
     uint32_t got = 0;
     // 512 MB of addresses that start at a multiple of 2 GB: only 0x80000000 fits
     { lv2syscall4(330, 0x20000000, 0x400 | 0xF, 0x80000000u, uint64_t(uintptr_t(&got))); if (int32_t(p1) || got != 0x80000000u) { ps3_log("[ps3] no addresses at 0x80000000: %x, got %x\n", unsigned(p1), unsigned(got)); return false; } }
-    return share(0x80000000u, (RAM_END - 0x80000000u) + (2u << 20)) /* the last two are for counting: ps3_report_counts */ && share(0x90000000u, 64u << 20) && share(0x9C000000u, 6u << 20);  // the last: gx_front.cpp
+    return share(0x80000000u, (RAM_END - 0x80000000u) + (2u << 20)) /* the last two are for counting: ps3_report_counts */ && share(0x80000000u + game::WHERE, game::WHERE_SIZE) && share(0x90000000u, 64u << 20) && share(0x9C000000u, 6u << 20);  // the last: gx_front.cpp
 }
-// The word at every place the game's code can jump to holds where that code went.
+// Of every place the game's code can jump to, a table behind its memory says where that code went (game::WHERE).
 bool ps3_is_place(uint32_t a) {
     uint32_t i = 0, end = T.places;
     while (i < end) { const uint32_t k = (i + end) / 2; if (T.place[2 * k] < a) i = k + 1; else end = k; }
@@ -87,7 +87,7 @@ void ps3_fill_places(uint32_t from, uint32_t to) {
     const uint32_t code = uint32_t(uintptr_t(ps3_game_code));
     uint32_t i = 0, end = T.places;  // they are in order
     while (i < end) { const uint32_t k = (i + end) / 2; if (T.place[2 * k] < from) i = k + 1; else end = k; }
-    for (; i < T.places && T.place[2 * i] < to; i++) at(T.place[2 * i]) = code + T.place[2 * i + 1];
+    for (; i < T.places && T.place[2 * i] < to; i++) at(T.place[2 * i] + game::WHERE) = code + T.place[2 * i + 1];
 }
 const game::Module* ps3_modules(int* count) { *count = int(s_modules.size()); return s_modules.data(); }
 uint32_t host_place(uint32_t a) {

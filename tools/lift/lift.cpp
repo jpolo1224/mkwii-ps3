@@ -6,7 +6,8 @@
 //    changes nothing for the game, which only ever looks at the lower half, so it is done once and remembered.
 //  - Results are compared with zero, and carries are counted, on 64 bits.
 //  - Floats come in pairs on the Wii; the second halves live in the shared block (ctx::PS1).
-//  - Jumps through a register: the place the game's code had in memory holds, for each instruction, where it is now.
+//  - Jumps through a register: a table as far behind the game's code as WHERE says (game_image.h) holds, for each instruction, where it is now.
+//    The code's own place in memory holds what a Wii has there, for whatever reads it.
 //  - r2 is free: what the game reached with it is as near to r13. It is our one spare register.
 #include "lift.h"
 #include "estimate.inc"
@@ -807,12 +808,12 @@ void Lift::run() {
         case 17: note("system call dropped"); break;
         case 19:
             if (i.x == 16 && !i.rc) E(w);
-            else if (i.x == 16) { E(mfs(2, 8)); E(Df(32, 2, 2, 0)); E(mts(2, 8)); E(w); note("jump looked up"); }
+            else if (i.x == 16) { E(mfs(2, 8)); E(Df(15, 2, 2, game::WHERE >> 16)); E(Df(32, 2, 2, 0)); E(mts(2, 8)); E(w); note("jump looked up"); }
             else if (i.x == 528 && k && !ins[k].leader && ins[k - 1].at == pc - 4 && (ins[k - 1].w & 0xFC1FFFFFu) == 0x7C0903A6u && (w == 0x4E800421u || w == 0x4E800420u)) {
                 if (const u32 to = usual(pc); to && emit) { E(0x409E0000u | 12); buf.push_back({0x48000001u, to, 1}); E(0x48000000u | 8); note("straight to the usual one"); } E(w); }
             else if (i.x == 528 && listed(pc)) {  // in a mod's own code: the register may still hold what the last jump by it has looked up
-                E(Df(36, 0, 13, ctx::T0)); E(mfs(2, 9)); E(0x7C000026u); E(Df(36, 0, 13, ctx::T0 + 4)); E(0x2C020000u); E(0x40800008u); E(Df(32, 2, 2, 0)); E(mts(2, 9)); E(Df(32, 2, 13, ctx::T0 + 4)); E(0x7C4FF120u); E(Df(32, 0, 13, ctx::T0)); E(w); note("jump looked up unless it is"); }
-            else if (i.x == 528) { E(mfs(2, 9)); E(Df(32, 2, 2, 0)); E(mts(2, 9)); E(w); note("jump looked up"); }
+                E(Df(36, 0, 13, ctx::T0)); E(mfs(2, 9)); E(0x7C000026u); E(Df(36, 0, 13, ctx::T0 + 4)); E(0x2C020000u); E(0x4080000Cu); E(Df(15, 2, 2, game::WHERE >> 16)); E(Df(32, 2, 2, 0)); E(mts(2, 9)); E(Df(32, 2, 13, ctx::T0 + 4)); E(0x7C4FF120u); E(Df(32, 0, 13, ctx::T0)); E(w); note("jump looked up unless it is"); }
+            else if (i.x == 528) { E(mfs(2, 9)); E(Df(15, 2, 2, game::WHERE >> 16)); E(Df(32, 2, 2, 0)); E(mts(2, 9)); E(w); note("jump looked up"); }
             else if (i.x == 50) trap("rfi");
             else E(w);
             break;
@@ -1017,9 +1018,9 @@ void Lift::run() {
             case 146: E(Df(36, i.d, 13, ctx::MSR)); break;
             case 371: E(w); if (((w >> 16 & 31) | (w >> 6 & 0x3E0)) == 269) { E(Df(32, 2, 13, ctx::DATE)); E(Xf(31, i.d, i.d, 2, 266)); } set(i.d, true); note("clock"); break;
             case 339: { int n = (w >> 16 & 31) | (w >> 6 & 0x3E0); if (who) { hwtrap(1); set(i.d, true, true); break; } if (auto t = tables.find(pc); n == 8 && came.count(pc)) { const u32 v = came[pc]; E(Df(15, i.d, 0, int16_t(v >> 16))); E(0x60000000u | i.d << 21 | i.d << 16 | (v & 0xFFFF)); setv(i.d, v, false); break; } else if (n == 8 && t != tables.end()) { E(Df(15, i.d, 0, int(t->second >> 16))); E(0x60000000u | i.d << 21 | i.d << 16 | (t->second & 0xFFFF)); set(i.d, false, true); note("table behind a call"); break; } if (n == 1 || n == 8 || n == 9) { E(w); set(i.d, true, true); } else { E(Df(32, i.d, 13, sprslot(n))); set(i.d, true, true); note("special register"); } break; }
-            case 467: { int n = (w >> 16 & 31) | (w >> 6 & 0x3E0); if (n == 8 && backs.count(pc)) { int none = 0; const int b = base(i.d, none); E(Df(32, 2, b, none)); E(mts(2, 8)); r2fifo = false; note("way back looked up"); break; } if (n == 1) E(w); else if (n == 22) trap("the timer"); else if (n == 9 && k + 1 < N && !ins[k + 1].leader && ins[k + 1].at == pc + 4 && (ins[k + 1].w == 0x4E800421u || ins[k + 1].w == 0x4E800420u)) {
+            case 467: { int n = (w >> 16 & 31) | (w >> 6 & 0x3E0); if (n == 8 && backs.count(pc)) { int none = 0; const int b = base(i.d, none); E(Df(15, 2, b, game::WHERE >> 16)); E(Df(32, 2, 2, none)); E(mts(2, 8)); r2fifo = false; note("way back looked up"); break; } if (n == 1) E(w); else if (n == 22) trap("the timer"); else if (n == 9 && k + 1 < N && !ins[k + 1].leader && ins[k + 1].at == pc + 4 && (ins[k + 1].w == 0x4E800421u || ins[k + 1].w == 0x4E800420u)) {
                     // right before a jump to there: looked up at once
-                    int f = i.d; if (!sure(f)) { E(clr(2, f)); f = 2; } E(Df(32, 2, f, 0)); E(mts(2, 9)); note("jump looked up");
+                    int f = i.d; if (!sure(f) || !f) { E(clr(2, f)); f = 2; } E(Df(15, 2, f, game::WHERE >> 16)); E(Df(32, 2, 2, 0)); E(mts(2, 9)); note("jump looked up");
                     if (const u32 to = usual(pc + 4)) { const u32 lo = to & 0xFFFF; E(Df(15, 2, i.d, int(int16_t(0x10000 - (to >> 16))))); E(10u << 26 | 28u << 21 | 2u << 16 | lo); } }
                 else if (n == 8 || n == 9) { if (!sure(i.d)) { E(clr(2, i.d)); E(mts(2, n)); } else E(w); } else { if (n >= 912 && n < 920) { const int g = n - 912; if (s.known >> i.d & 1) { s.gknown |= 1u << g; s.gval[g] = s.val[i.d]; note("format known"); if (packed_fixed[g] != ~0u && packed_fixed[g] != s.val[i.d]) bad("a fixed format changes"); } else {
                     // the kind is written down (ori rX,scale<<8,kind; the same in the upper half), the scale comes from the model: looked up now, for all that follows
