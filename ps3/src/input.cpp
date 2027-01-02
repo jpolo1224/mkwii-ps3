@@ -4,6 +4,7 @@
 #include "menu.h"
 #include "online.h"
 #include "ps3_runtime.h"
+#include "seats.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,11 +15,12 @@
 namespace {
 enum : uint16_t { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8, Z = 0x10, R = 0x20, L = 0x40, A = 0x100, B = 0x200, X = 0x400, Y = 0x800, START = 0x1000 };
 struct Step { int fields = 0; char buttons[16] = {}; int lx = 0, ly = 0, rx = 0, ry = 0; };
-struct Player {
-    int port = -1; bool here = false, motor = false, shaking = false; padData pad = {}, real = {};
+struct Player : Seat {
+    bool was = false, motor = false, shaking = false; int had = -1; padData pad = {};
     Step steps[256] = {}; int stepCount = 0, step = 0, stepDone = 0, wait = 0;
 };
-Player s_players[4]; bool s_taken;
+Player s_players[4]; bool s_taken, s_some;  // some: there is a controller, whether somebody plays with it or not
+struct Port { bool on = false; padData now = {}; } s_ports[7];
 
 bool does(const padData& p, int act) {  // is one of the buttons held that do this?
     const auto is = [&](unsigned on, int button) { return on && set[button] == act; };
@@ -178,19 +180,24 @@ void settingsMenu() {
 // Once for every refresh
 void input_field() {
     static bool begun; if (!begun) { begun = true; ps3_log("[pad] controllers: %x\n", unsigned(ioPadInit(7))); }
-    static padInfo info; static padData now; if (ioPadGetInfo(&info)) return;
-    s_taken = info.info & 1;
-    for (int n = 0; n < 4; n++) {  // each keeps the controller they have; the first one without gets the next that is free
+    static padInfo info; if (ioPadGetInfo(&info)) return;
+    s_taken = info.info & 1; s_some = false; bool on[7], pressed[7];
+    for (int i = 0; i < 7; i++) {
+        static padData now; Port& p = s_ports[i]; on[i] = info.status[i] & 1; s_some |= on[i];
+        if (on[i] != p.on) { p.on = on[i]; std::memset(&p.now, 0, sizeof p.now); ps3_log("[pad] controller %d %s\n", i + 1, on[i] ? "here" : "gone"); }
+        if (on[i] && ioPadGetData(i, &now) == 0 && now.len > 0) p.now = now;  // nothing new: as it was
+        pressed[i] = !s_taken && p.now.len > 0 && ((p.now.button[2] | p.now.button[3]) & 255);
+    }
+    seat_players(s_players, 4, on, pressed, 7);
+    for (int n = 0; n < 4; n++) {
         Player& s = s_players[n];
-        if (s.port >= 0 && !(info.status[s.port] & 1)) s.port = -1;
-        for (int i = 0; i < 7 && s.port < 0; i++) if ((info.status[i] & 1) && std::none_of(s_players, s_players + 4, [&](const Player& o) { return o.port == i; })) s.port = i;
-        if ((s.port >= 0) != s.here) {
-            s.here = s.port >= 0; std::memset(&s.real, 0, sizeof s.real); s.real.len = 0; s.shaking = false;
-            ps3_log("[pad] controller %d %s\n", n + 1, s.here ? "here" : "gone");
+        if (s.here != s.was || s.port != s.had) {
+            if (s.was && s.had >= 0 && s.shaking && on[s.had]) { padActParam a; std::memset(&a, 0, sizeof a); ioPadSetActDirect(s.had, &a); }
+            s.was = s.here; s.had = s.port; s.shaking = false; ps3_log("[pad] player %d: controller %d %s\n", n + 1, s.port + 1, s.here ? "here" : "gone");
         }
-        if (s.here && ioPadGetData(s.port, &now) == 0 && now.len > 0) s.real = now;
         if (played(n)) { directions(s.pad); continue; }
-        s.pad = s.real; if (s_taken) nothing(s.pad); directions(s.pad);
+        if (s.here) s.pad = s_ports[s.port].now; else { std::memset(&s.pad, 0, sizeof s.pad); s.pad.len = 0; }
+        if (s_taken) nothing(s.pad); directions(s.pad);
     }
     settingsMenu();
     for (Player& s : s_players) if (s.here && s.shaking != (s.motor && !s_taken && !menu_open && set[S_RUMBLE])) {
@@ -206,7 +213,7 @@ GAME_FUNCTION(0x801AF144, PADRecalibrate) GIVE(1)
 GAME_FUNCTION(0x801AF250, PADInit) GIVE(1)
 // (four records of 12 bytes): which of them can shake
 void online_local_pad(int i, uint8_t* r) {
-    const Player& s = s_players[i & 3]; std::memset(r, 0, 12); if (!s.here && s.step >= s.stepCount) { r[10] = 0xFF; return; }  // none there
+    const Player& s = s_players[i & 3]; std::memset(r, 0, 12); if (!s.here && s.step >= s.stepCount) { if (i || s.port >= 0 || !s_some) r[10] = 0xFF; return; }  // none there (the first player is, before anyone has pressed a button: the game waits for one)
     const padData& p = s.pad; const uint16_t b = buttons(p); r[0] = uint8_t(b >> 8); r[1] = uint8_t(b);
     stick(p, p.ANA_L_H, p.ANA_L_V, reinterpret_cast<int8_t*>(r + 2)); stick(p, p.ANA_R_H, p.ANA_R_V, reinterpret_cast<int8_t*>(r + 4));
     r[6] = b & L ? 255 : 0; r[7] = b & R ? 255 : 0; r[8] = b & A ? 255 : 0; r[9] = b & B ? 255 : 0;
