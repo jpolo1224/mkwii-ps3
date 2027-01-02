@@ -16,7 +16,7 @@ namespace {
 enum : uint16_t { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8, Z = 0x10, R = 0x20, L = 0x40, A = 0x100, B = 0x200, X = 0x400, Y = 0x800, START = 0x1000 };
 struct Step { int fields = 0; char buttons[16] = {}; int lx = 0, ly = 0, rx = 0, ry = 0; };
 struct Player : Seat {
-    bool was = false, motor = false, shaking = false; int had = -1; padData pad = {};
+    bool was = false, motor = false, shaking = false, driven = false; int had = -1; padData pad = {};
     Step steps[256] = {}; int stepCount = 0, step = 0, stepDone = 0, wait = 0;
 };
 Player s_players[4]; bool s_taken, s_some;  // some: there is a controller, whether somebody plays with it or not
@@ -145,7 +145,7 @@ bool played(int n) {
     Player& s = s_players[n]; static int asks = -1; struct stat st;
     if (asks < 0) asks = !stat("/dev_hdd0/game/" PS3_ID "/USRDIR/debug", &st);
     if (!asks) return false;
-    if (drives(s.pad, n)) return true;
+    if ((s.driven = drives(s.pad, n))) return true;
     if (s.step >= s.stepCount) {
         if (++s.wait < 15) return false;
         char file[80]; snprintf(file, sizeof file, "/dev_hdd0/game/" PS3_ID "/USRDIR/debug/pad%d.txt", n + 1);
@@ -213,7 +213,7 @@ GAME_FUNCTION(0x801AF144, PADRecalibrate) GIVE(1)
 GAME_FUNCTION(0x801AF250, PADInit) GIVE(1)
 // (four records of 12 bytes): which of them can shake
 void online_local_pad(int i, uint8_t* r) {
-    const Player& s = s_players[i & 3]; std::memset(r, 0, 12); if (!s.here && s.step >= s.stepCount) { if (i || s.port >= 0 || !s_some) r[10] = 0xFF; return; }  // none there (the first player is, before anyone has pressed a button: the game waits for one)
+    const Player& s = s_players[i & 3]; std::memset(r, 0, 12); if (!s.here && !s.driven && s.step >= s.stepCount) { if (i || s.port >= 0 || !s_some) r[10] = 0xFF; return; }  // none there (the first player is, before anyone has pressed a button: the game waits for one)
     const padData& p = s.pad; const uint16_t b = buttons(p); r[0] = uint8_t(b >> 8); r[1] = uint8_t(b);
     stick(p, p.ANA_L_H, p.ANA_L_V, reinterpret_cast<int8_t*>(r + 2)); stick(p, p.ANA_R_H, p.ANA_R_V, reinterpret_cast<int8_t*>(r + 4));
     r[6] = b & L ? 255 : 0; r[7] = b & R ? 255 : 0; r[8] = b & A ? 255 : 0; r[9] = b & B ? 255 : 0;
